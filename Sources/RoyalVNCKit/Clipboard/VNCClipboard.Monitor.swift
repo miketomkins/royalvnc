@@ -46,8 +46,10 @@ extension VNCClipboardMonitor {
 	func startMonitoring() {
 		stopMonitoring()
 
-		// -1 to send clipboard to trigger notification immediately if something's on the pasteboard
-		lastChangeCount = clipboard.changeCount - 1
+		// Start from the current change count so content that is already on the
+		// clipboard is never sent on connect; only changes made after monitoring
+		// starts are reported.
+		lastChangeCount = clipboard.changeCount
 
 #if !canImport(FoundationEssentials)
 		guard timer == nil else { // Already have a timer

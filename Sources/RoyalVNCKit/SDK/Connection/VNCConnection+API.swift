@@ -42,6 +42,28 @@ public extension VNCConnection {
 	}
 }
 
+// MARK: - Clipboard
+public extension VNCConnection {
+	/// Sends `text` to the server as a ClientCutText message, once.
+	///
+	/// This works whether or not clipboard redirection is enabled, so a client can
+	/// offer an explicit "send clipboard" action without polling the local
+	/// clipboard. It does nothing unless the connection is established and input
+	/// is allowed (`inputMode != .none`). The local clipboard is not read or
+	/// written.
+#if canImport(ObjectiveC)
+    @objc
+#endif
+	func sendClipboardText(_ text: String) {
+		guard connectionState.status == .connected,
+			  settings.inputMode != .none else {
+			return
+		}
+
+		enqueueClientCutTextMessage(text)
+	}
+}
+
 // MARK: - Mouse Input
 public extension VNCConnection {
 #if canImport(ObjectiveC)
