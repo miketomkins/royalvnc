@@ -27,6 +27,14 @@ final class VNCClipboardMonitor {
 
 	private var lastChangeCount = 0
 
+	/// Changes seen this soon after monitoring starts only move the baseline and are
+	/// never reported. The pasteboard's change count can lag behind for a moment
+	/// after the first read (seen on iOS: it jumped by several counts on the first
+	/// tick with no copy in between), so a baseline taken at start alone would still
+	/// send whatever was already on the clipboard.
+	private let settleInterval: TimeInterval = 1.0
+	private var settleDeadline: Date?
+
 	init(clipboard: VNCClipboard,
 		 monitoringInterval: TimeInterval,
 		 tolerance: TimeInterval) {
@@ -54,11 +62,11 @@ extension VNCClipboardMonitor {
 		DispatchQueue.main.async { [weak self] in
 			guard let self else { return }
 
-			// Start from the current change count so content that is already on the
-			// clipboard is never sent on connect; only changes made after monitoring
-			// starts are reported. Read it on the main thread, where the timer reads it
-			// too: off the main thread the pasteboard can report a stale count.
+			// Content that is already on the clipboard is never sent on connect: start
+			// from the current change count and let it settle (see `settleInterval`).
+			// Only changes made after that are reported.
 			self.lastChangeCount = self.clipboard.changeCount
+			self.settleDeadline = Date().addingTimeInterval(self.settleInterval)
 
             let timer = Timer.scheduledTimer(withTimeInterval: self.monitoringInterval,
                                              repeats: true,
@@ -79,6 +87,7 @@ extension VNCClipboardMonitor {
 #endif
 
 		lastChangeCount = 0
+		settleDeadline = nil
 		isMonitoring = false
 	}
 }
@@ -102,6 +111,10 @@ private extension VNCClipboardMonitor {
 		}
 
 		lastChangeCount = currentChangeCount
+
+		if let settleDeadline, Date() < settleDeadline { // Still settling: baseline only
+			return
+		}
 
 		guard let text = clipboard.text else { // No text
 			return
