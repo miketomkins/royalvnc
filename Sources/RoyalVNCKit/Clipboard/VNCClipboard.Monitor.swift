@@ -46,11 +46,6 @@ extension VNCClipboardMonitor {
 	func startMonitoring() {
 		stopMonitoring()
 
-		// Start from the current change count so content that is already on the
-		// clipboard is never sent on connect; only changes made after monitoring
-		// starts are reported.
-		lastChangeCount = clipboard.changeCount
-
 #if !canImport(FoundationEssentials)
 		guard timer == nil else { // Already have a timer
 			return
@@ -58,6 +53,12 @@ extension VNCClipboardMonitor {
 
 		DispatchQueue.main.async { [weak self] in
 			guard let self else { return }
+
+			// Start from the current change count so content that is already on the
+			// clipboard is never sent on connect; only changes made after monitoring
+			// starts are reported. Read it on the main thread, where the timer reads it
+			// too: off the main thread the pasteboard can report a stale count.
+			self.lastChangeCount = self.clipboard.changeCount
 
             let timer = Timer.scheduledTimer(withTimeInterval: self.monitoringInterval,
                                              repeats: true,
