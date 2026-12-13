@@ -1,3 +1,4 @@
+import Dispatch
 #if canImport(FoundationEssentials)
 import FoundationEssentials
 #else
@@ -89,4 +90,41 @@ extension VNCConnection {
 
         return normalizedPosition
     }
+}
+
+/// Serialize producers and the network writer. A pause discards pending clipboard
+/// messages, including explicit sends, without losing key releases or pointer events.
+final class ClientMessageQueue {
+	private let lock = DispatchQueue(label: "com.royalapps.royalvnc.outbox")
+	private var pending = [VNCSendableMessage]()
+	private var paused = false
+	private var generation: UInt64 = 0
+
+	var clipboardGeneration: UInt64? {
+		lock.sync { paused ? nil : generation }
+	}
+
+	func setClipboardPaused(_ value: Bool) {
+		lock.sync {
+			guard paused != value else { return }
+			paused = value
+			generation &+= 1
+			if value { pending.removeAll { $0 is VNCProtocol.ClientCutText } }
+		}
+	}
+
+	func enqueue(_ message: VNCSendableMessage) {
+		lock.sync {
+			guard !paused || !(message is VNCProtocol.ClientCutText) else { return }
+			pending.append(message)
+		}
+	}
+
+	func dequeue() -> VNCSendableMessage? {
+		lock.sync { pending.isEmpty ? nil : pending.removeFirst() }
+	}
+
+	func clear() {
+		lock.sync { pending.removeAll() }
+	}
 }

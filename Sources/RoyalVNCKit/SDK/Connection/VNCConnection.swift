@@ -20,6 +20,9 @@ public final class VNCConnection: NSObjectOrAnyObject {
 #endif
 	public let settings: Settings
 
+	/// Read once connected to distinguish an actual exception from permission to use one.
+	public internal(set) var isUnauthenticated = false
+
     public let context: UnsafeMutableRawPointer?
 
 #if canImport(ObjectiveC)
@@ -66,7 +69,7 @@ public final class VNCConnection: NSObjectOrAnyObject {
 	let clipboard: VNCClipboard
 	let clipboardMonitor: VNCClipboardMonitor
 
-	var clientToServerMessageQueue = Queue<VNCSendableMessage>()
+	let clientToServerMessageQueue = ClientMessageQueue()
 
     var mouseButtonState: VNCProtocol.MousePointerButton = [ ]
 

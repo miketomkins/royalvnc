@@ -51,6 +51,12 @@ final class VNCClipboardMonitor {
 }
 
 extension VNCClipboardMonitor {
+	@MainActor
+	func resetBaseline() {
+		lastChangeCount = clipboard.changeCount
+		settleDeadline = Date().addingTimeInterval(settleInterval)
+	}
+
 	func startMonitoring() {
 		stopMonitoring()
 
@@ -65,8 +71,7 @@ extension VNCClipboardMonitor {
 			// Content that is already on the clipboard is never sent on connect: start
 			// from the current change count and let it settle (see `settleInterval`).
 			// Only changes made after that are reported.
-			self.lastChangeCount = self.clipboard.changeCount
-			self.settleDeadline = Date().addingTimeInterval(self.settleInterval)
+			self.resetBaseline()
 
             let timer = Timer.scheduledTimer(withTimeInterval: self.monitoringInterval,
                                              repeats: true,

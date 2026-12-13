@@ -23,7 +23,7 @@ extension VNCConnection: VNCClipboardMonitorDelegate {
 	func clipboardMonitorShouldMonitor(_ clipboardMonitor: VNCClipboardMonitor) -> Bool {
 		let isConnected = connectionState.status == .connected
 
-		return isConnected
+		return isConnected && clientToServerMessageQueue.clipboardGeneration != nil
 	}
 
 	func clipboardMonitor(_ clipboardMonitor: VNCClipboardMonitor,
@@ -33,5 +33,18 @@ extension VNCConnection: VNCClipboardMonitorDelegate {
 		guard settings.isClipboardRedirectionEnabled else { return }
 
 		enqueueClientCutTextMessage(text)
+	}
+}
+
+public extension VNCConnection {
+	/// Pause both directions, including one-off sends. Resuming ignores content
+	/// copied during the pause. Bytes already handed to the network cannot be recalled.
+	@MainActor
+	func setClipboardRedirectionPaused(_ paused: Bool) {
+		guard paused != (clientToServerMessageQueue.clipboardGeneration == nil) else { return }
+		if !paused && settings.isClipboardRedirectionEnabled {
+			clipboardMonitor.resetBaseline()
+		}
+		clientToServerMessageQueue.setClipboardPaused(paused)
 	}
 }

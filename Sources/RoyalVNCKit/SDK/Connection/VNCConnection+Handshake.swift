@@ -7,6 +7,7 @@ import Foundation
 // MARK: - Entry Point for Handshaking Phase
 extension VNCConnection {
 	func handshake() async throws {
+		isUnauthenticated = false
 		try await receiveProtocolVersion()
 	}
 }
@@ -57,7 +58,18 @@ private extension VNCConnection {
 																 underlyingError: error)
 		}
 
-		try await receiveNumberOfSecurityTypes()
+		// RFB 3.3 has a single server-selected UInt32 and no client selection byte.
+		if let version = state.agreedProtocolVersion, version.majorVersion == 3, version.minorVersion < 7 {
+			let raw = try await connection.readUInt32()
+			if raw == 0 {
+				let reason = try? await VNCProtocol.NumberOfSecurityTypes.receiveFailureReason(connection: connection)
+				throw VNCError.authentication(.serverOfferedNoAuthTypes(reason: reason))
+			}
+			let selected = try Self.legacySecurityType(raw, allowsUnauthenticated: settings.allowsUnauthenticated)
+			try await authenticate(securityType: selected)
+		} else {
+			try await receiveNumberOfSecurityTypes()
+		}
 	}
 
 	func receiveNumberOfSecurityTypes() async throws {
@@ -99,29 +111,8 @@ private extension VNCConnection {
 	}
 
 	func decideSecurityType(supportedTypes: VNCProtocol.SecurityTypes) async throws {
-		let chosenSecurityType: VNCProtocol.SecurityType
-
-		let supportedSecurityTypes = supportedTypes.securityTypes
-
-		if supportedSecurityTypes.contains(.none) {
-			chosenSecurityType = .none
-		} else if supportedSecurityTypes.contains(.diffieHellman) {
-			chosenSecurityType = .diffieHellman
-		} else if supportedSecurityTypes.contains(.ultraVNCMSLogonII) {
-			chosenSecurityType = .ultraVNCMSLogonII
-		} else if supportedSecurityTypes.contains(.vnc) {
-			chosenSecurityType = .vnc
-		} else if supportedSecurityTypes.contains(.tight) {
-			chosenSecurityType = .tight
-		} else {
-			chosenSecurityType = .invalid
-		}
-
-		guard chosenSecurityType != .invalid,
-			  supportedTypes.securityTypes.contains(chosenSecurityType) else {
-			throw VNCError.authentication(.clientCouldNotDecideOnSecurityType)
-		}
-
+		let chosenSecurityType = try Self.preferredSecurityType(
+			supportedTypes.securityTypes, allowsUnauthenticated: settings.allowsUnauthenticated)
 		try await sendAuthenticationData(securityType: chosenSecurityType)
 	}
 
@@ -136,10 +127,15 @@ private extension VNCConnection {
 
 		logger.logDebug("Sent Security Type: \(securityType)")
 
+		try await authenticate(securityType: securityType)
+	}
+
+	func authenticate(securityType: VNCProtocol.SecurityType) async throws {
 		let shouldRequestSecurityTypeResult: Bool
 
 		switch securityType {
 			case .none:
+				isUnauthenticated = true
 				if let protocolVersion = state.agreedProtocolVersion {
 					// Only servers 3.8+ send a security result when no authentication is configured
 					shouldRequestSecurityTypeResult = protocolVersion.is3Point8OrHigher
@@ -158,13 +154,8 @@ private extension VNCConnection {
 				shouldRequestSecurityTypeResult = true
 
 				try await performUltraVNCMSLogonIIAuthentication()
-//			case .tight:
-//				shouldRequestSecurityTypeResult = true
-//				isTightSecurityEnabled = true
-//
-//				// TODO: Implement
 			default:
-				shouldRequestSecurityTypeResult = true
+				throw VNCError.authentication(.clientCouldNotDecideOnSecurityType)
 		}
 
 		if shouldRequestSecurityTypeResult {
@@ -322,5 +313,29 @@ private extension VNCConnection {
 		let setEncodingsMessage = VNCProtocol.SetEncodings(encodingTypes: encodings)
 
 		try await setEncodingsMessage.send(connection: connection)
+	}
+}
+
+extension VNCConnection {
+	static func preferredSecurityType(_ offered: [VNCProtocol.SecurityType],
+									  allowsUnauthenticated: Bool) throws -> VNCProtocol.SecurityType {
+		// Only advertise handlers that actually implement an authentication exchange.
+		let supported: [VNCProtocol.SecurityType] = [.diffieHellman, .ultraVNCMSLogonII, .vnc]
+		if let preferred = supported.first(where: offered.contains) { return preferred }
+		guard offered.contains(.none) else {
+			throw VNCError.authentication(.clientCouldNotDecideOnSecurityType)
+		}
+		guard allowsUnauthenticated else {
+			throw VNCError.authentication(.unauthenticatedConnectionRefused)
+		}
+		return .none
+	}
+
+	static func legacySecurityType(_ raw: UInt32, allowsUnauthenticated: Bool) throws -> VNCProtocol.SecurityType {
+		guard let byte = UInt8(exactly: raw), let type = VNCProtocol.SecurityType(rawValue: byte),
+			  type == .none || type == .vnc else {
+			throw VNCError.authentication(.clientCouldNotDecideOnSecurityType)
+		}
+		return try preferredSecurityType([type], allowsUnauthenticated: allowsUnauthenticated)
 	}
 }
