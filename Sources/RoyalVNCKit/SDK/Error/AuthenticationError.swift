@@ -7,6 +7,7 @@ import Foundation
 public extension VNCError {
 	enum AuthenticationError: Error, LocalizedError {
 		case serverOfferedNoAuthTypes(reason: String?)
+		case unauthenticatedConnectionRefused
 		case clientCouldNotDecideOnSecurityType
 		case securityHandshakingFailed(reason: String?)
 		case noAuthenticationDataProvided
@@ -21,6 +22,8 @@ public extension VNCError {
 				case .serverOfferedNoAuthTypes(let reason):
 					return combinedErrorDescription("The Server offered no authentication types.",
 													reason: reason)
+				case .unauthenticatedConnectionRefused:
+					return "This computer allows connecting without a password. The connection was refused."
 				case .clientCouldNotDecideOnSecurityType:
 					return "The Client could not decide on a Security Type."
 				case .securityHandshakingFailed(let reason):

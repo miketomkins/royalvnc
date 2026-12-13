@@ -56,6 +56,7 @@ let package = Package(
     ],
 
     targets: [
+        .testTarget(name: "RoyalVNCKitTests", dependencies: ["RoyalVNCKit"], swiftSettings: [.swiftLanguageMode(swiftLanguageMode)]),
         .target(
             name: "RoyalVNCKitC"
         ),

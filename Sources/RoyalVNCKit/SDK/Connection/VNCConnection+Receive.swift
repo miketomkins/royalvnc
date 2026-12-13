@@ -100,6 +100,8 @@ private extension VNCConnection {
 	func handleServerCutTextMessage() async throws {
 		logger.logDebug("Receiving Clipboard Text from Server")
 
+		// Drain the entire message even if paused to preserve stream framing.
+		let generation = clientToServerMessageQueue.clipboardGeneration
 		let serverCutText = try await VNCProtocol.ServerCutText.receive(connection: connection,
 																		logger: logger)
 
@@ -107,9 +109,13 @@ private extension VNCConnection {
 
 		logger.logDebug("Received Clipboard Text from Server")
 
-		guard settings.isClipboardRedirectionEnabled else { return }
+		guard settings.isClipboardRedirectionEnabled, let generation else { return }
 
-		clipboard.text = text
+		await MainActor.run {
+			guard self.clientToServerMessageQueue.clipboardGeneration == generation,
+				  self.connectionState.status == .connected else { return }
+			self.clipboard.text = text
+		}
 	}
 
 	func handleBellMessage() async throws {

@@ -54,6 +54,9 @@ public extension VNCConnection {
 #endif
 		public let colorDepth: ColorDepth
 
+		/// Explicit per-connection exception for servers with no supported authentication.
+		public let allowsUnauthenticated: Bool
+
 		public let frameEncodings: [VNCFrameEncodingType]
 
 #if canImport(ObjectiveC)
@@ -72,7 +75,9 @@ public extension VNCConnection {
 					inputMode: InputMode,
 					isClipboardRedirectionEnabled: Bool,
 					colorDepth: ColorDepth,
-					frameEncodings: [VNCFrameEncodingType]) {
+					frameEncodings: [VNCFrameEncodingType],
+					allowsUnauthenticated: Bool = false) {
+			self.allowsUnauthenticated = allowsUnauthenticated
 			self.isDebugLoggingEnabled = isDebugLoggingEnabled
 
 			self.hostname = hostname
