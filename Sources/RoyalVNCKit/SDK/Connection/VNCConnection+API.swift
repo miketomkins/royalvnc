@@ -42,6 +42,15 @@ public extension VNCConnection {
 	}
 }
 
+public extension VNCConnection {
+	/// Request a fresh snapshot of a framebuffer area and subscribe to its changes.
+	/// Pass nil for the entire desktop. Invalid bounds and framebuffer resizes reset
+	/// to the full desktop. The server can still send updates outside the request.
+	func setFramebufferUpdateRegion(_ region: VNCRegion?) {
+		clientToServerMessageQueue.framebufferEvent(.select(region))
+	}
+}
+
 // MARK: - Clipboard
 public extension VNCConnection {
 	/// Sends `text` to the server as a ClientCutText message, once.

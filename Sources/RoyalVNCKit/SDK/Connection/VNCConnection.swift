@@ -102,7 +102,9 @@ public final class VNCConnection: NSObjectOrAnyObject {
 
 		let encs: Encodings = [
 			// Frame Encodings
-			VNCFrameEncodingType.copyRect.rawValue: VNCProtocol.CopyRectEncoding(),
+			VNCFrameEncodingType.copyRect.rawValue: VNCProtocol.CopyRectEncoding(
+				shouldApply: { [clientToServerMessageQueue] in clientToServerMessageQueue.acceptsCopyRect }
+			),
             VNCFrameEncodingType.tight.rawValue: VNCProtocol.TightEncoding(),
             VNCFrameEncodingType.zlib.rawValue: VNCProtocol.ZlibEncoding(zStream: sharedZStream),
 			VNCFrameEncodingType.zrle.rawValue: VNCProtocol.ZRLEEncoding(zStream: sharedZRLEZStream),
@@ -292,6 +294,7 @@ extension VNCConnection {
 		guard !state.disconnectRequested else { return }
 
 		state.disconnectRequested = true
+		clientToServerMessageQueue.finish()
 		updateConnectionState(.disconnecting)
 
 		connection.setStatusUpdateHandler(nil)
@@ -368,7 +371,6 @@ private extension VNCConnection {
 		Task {
 			do {
 				try await handshake()
-				try await sendFramebufferUpdateRequest()
 			} catch {
 				handleBreakingError(error)
 
