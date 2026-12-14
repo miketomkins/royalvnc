@@ -20,11 +20,6 @@ extension VNCConnection {
 		var pixelFormat: VNCProtocol.PixelFormat?
 
 		var desktopName: String?
-
-		var incrementalUpdatesEnabled = false
-
-		var areContinuousUpdatesSupported = false
-		var areContinuousUpdatesEnabled = false
 	}
 }
 

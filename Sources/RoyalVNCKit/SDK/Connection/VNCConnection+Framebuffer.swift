@@ -35,8 +35,6 @@ extension VNCConnection {
 	func recreateFramebuffer(size: VNCSize,
 							 screens: [VNCScreen],
 							 pixelFormat: VNCProtocol.PixelFormat) {
-		state.incrementalUpdatesEnabled = false
-
 		let newFramebuffer: VNCFramebuffer
 
 		do {
@@ -56,6 +54,7 @@ extension VNCConnection {
 		newFramebuffer.delegate = self
 
 		self.framebuffer = newFramebuffer
+		clientToServerMessageQueue.framebufferEvent(.resize(size))
 
 		notifyDelegateAboutFramebufferResize(newFramebuffer)
 	}

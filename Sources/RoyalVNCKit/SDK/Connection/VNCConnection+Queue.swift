@@ -97,6 +97,8 @@ extension VNCConnection {
 final class ClientMessageQueue {
 	private let lock = DispatchQueue(label: "com.royalapps.royalvnc.outbox")
 	private var pending = [VNCSendableMessage]()
+	let wakeups = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+	private var requests: FramebufferRequests?
 	private var paused = false
 	private var generation: UInt64 = 0
 
@@ -117,6 +119,7 @@ final class ClientMessageQueue {
 		lock.sync {
 			guard !paused || !(message is VNCProtocol.ClientCutText) else { return }
 			pending.append(message)
+			wakeups.continuation.yield(())
 		}
 	}
 
@@ -124,7 +127,31 @@ final class ClientMessageQueue {
 		lock.sync { pending.isEmpty ? nil : pending.removeFirst() }
 	}
 
-	func clear() {
-		lock.sync { pending.removeAll() }
+	func startFramebuffer(size: VNCSize, encodings: [VNCEncodingType]) -> VNCProtocol.FramebufferUpdateRequest {
+		lock.sync {
+			pending.removeAll()
+			let initial = FramebufferRequests(size: size, encodings: encodings)
+			requests = initial
+			return initial.request(incremental: false)
+		}
+	}
+
+	func framebufferEvent(_ event: FramebufferRequests.Event) {
+		lock.sync {
+			requests?.handle(event, pending: &pending)
+			if !pending.isEmpty { wakeups.continuation.yield(()) }
+		}
+	}
+
+	var acceptsCopyRect: Bool {
+		lock.sync { requests?.acceptsCopyRect == true }
+	}
+
+	func finish() {
+		lock.sync {
+			requests = nil
+			pending.removeAll()
+			wakeups.continuation.finish()
+		}
 	}
 }

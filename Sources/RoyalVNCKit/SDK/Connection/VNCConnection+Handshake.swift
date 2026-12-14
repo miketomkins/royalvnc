@@ -298,7 +298,8 @@ private extension VNCConnection {
 
 		self.framebuffer = newFramebuffer
 
-		clientToServerMessageQueue.clear()
+		let initial = clientToServerMessageQueue.startFramebuffer(size: framebufferSize, encodings: supportedEncodingTypes)
+		try await initial.send(connection: connection)
 
 		notifyDelegateAboutFramebufferCreation(newFramebuffer)
 	}

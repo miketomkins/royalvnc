@@ -53,7 +53,7 @@ private extension VNCConnection {
 				try await handleBellMessage()
 
 			case VNCProtocol.EndOfContinuousUpdates.messageType:
-				try await handleEndOfContinuousUpdatesMessage()
+				clientToServerMessageQueue.framebufferEvent(.endContinuousUpdates)
 
 			default:
 				throw VNCError.protocol(.unsupportedServerToClientMessage(messageType: messageType))
@@ -79,7 +79,10 @@ private extension VNCConnection {
 		try framebuffer.writeSurface()
 		*/
 
-		try await sendFramebufferUpdateRequest()
+		// A resize already requested fresh pixels for the replacement surface.
+		if self.framebuffer === framebuffer {
+			clientToServerMessageQueue.framebufferEvent(.updated)
+		}
 	}
 
 	func handleSetColourMapEntriesMessage() async throws {
@@ -127,20 +130,5 @@ private extension VNCConnection {
 		logger.logDebug("Received Bell Message from Server")
 
 		systemSound.play()
-	}
-
-	func handleEndOfContinuousUpdatesMessage() async throws {
-		let first = !state.areContinuousUpdatesSupported
-
-		state.areContinuousUpdatesSupported = true
-		state.areContinuousUpdatesEnabled = false
-
-		if first {
-			logger.logDebug("Continuous Updates supported (server sent EndOfContinuousUpdates)")
-		} else {
-			logger.logDebug("Disabling Continuous Updates")
-		}
-
-		try await sendFramebufferUpdateRequest()
 	}
 }
